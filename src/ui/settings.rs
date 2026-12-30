@@ -123,9 +123,9 @@ impl Ui {
 
     pub(super) fn settings(&mut self, pen: &Pen) {
         let soft = self.soft();
-        let (act, tip) = match self.sub { 0 => (Act::Setup, "Back to the panel"), _ => (Act::Page(self.parent()), "Back") };
+        let (act, tip) = (self.way_back(), if self.sub == 0 { "Back to the panel" } else { "Back" });
         self.button(pen, r(EDGE + 2.0, EDGE + 4.0, 34.0, 34.0), icons::CHEVRON_LEFT, 19.0, soft, act, tip);
-        let title = match self.sub { 0 => "Settings", LOCATION if self.first => "Where do you live?", LOCATION => "Location", COUNTRY => "Country", METHOD => "Prayer method", LANGUAGE => "Language", SOUND => "Sound", n => page_name(n) };
+        let title = match self.sub { 0 => "Settings", LOCATION if self.hello.is_some() => "Where do you live?", LOCATION => "Location", COUNTRY => "Country", METHOD => "Prayer method", LANGUAGE => "Language", SOUND => "Sound", n => page_name(n) };
         pen.text(tr(title), r(EDGE + 42.0, EDGE + 4.0, IN, 32.0), light(22.0), letter(), Al::Left);
         let all = r(0.0, 0.0, WIDTH, self.height);
         if matches!(self.sub, 1..=5 | CALENDAR) {
@@ -340,7 +340,7 @@ impl Ui {
     }
 
     /// A small round tick on the corner of the chosen picture.
-    fn chosen_mark(&self, pen: &Pen, a: &R) {
+    pub(super) fn chosen_mark(&self, pen: &Pen, a: &R) {
         let b = r(a.x + a.w - 11.0, a.y + a.h - 11.0, 16.0, 16.0);
         pen.fill(b, 8.0, self.accent());
         pen.icon_wide(icons::CHECK, b.x + 3.0, b.y + 3.0, 10.0, DARK, 3.6);
@@ -760,8 +760,7 @@ impl Ui {
         for c in all {
             // most of them are out of sight
             if view.h > 0.0 && (at > view.y + view.h || at + high < view.y) { at += high; continue; }
-            // at the first start nothing was chosen yet
-            let (on, act) = (city.key == c.key && !self.first, Act::Set("city", c.key));
+            let (on, act) = (city.key == c.key, Act::Set("city", c.key));
             if !asked { self.line(pen, at, view, PAD, c.title(), on, act, 0.0); } else {
                 let a = r(EDGE + 6.0, at, CARD - 12.0, high);
                 pen.fill(a, self.round(8.0), if on { shade(0x18) } else { shade(0x17).seen(self.warm(&act).min(1.0)) });
@@ -777,7 +776,7 @@ impl Ui {
         *y += h + GAP;
     }
     /// The flag of a country, 24 wide.
-    fn flag(&self, pen: &Pen, land: &str, x: f32, mid: f32) {
+    pub(super) fn flag(&self, pen: &Pen, land: &str, x: f32, mid: f32) {
         let Some(c) = places::country(land) else { return };
         let a = r(x, mid - 9.0, 24.0, 18.0);
         self.pack.flag(c.flag, |s| pen.image(a, self.round(3.0), s, false));
@@ -785,7 +784,7 @@ impl Ui {
         pen.line(a, self.round(3.0), shade(0xFF).alpha(0.18), 1.0);
     }
     /// Finding the city one is in. Nothing is asked before one presses it, and nothing is changed before one says yes.
-    fn find_me(&mut self, pen: &Pen, y: &mut f32, view: &R) {
+    pub(super) fn find_me(&mut self, pen: &Pen, y: &mut f32, view: &R) {
         let (name, more, act) = match self.here {
             Here::Idle => ("Find my city".to_string(), "Uses your location, only when you press", Some(Act::Locate)),
             Here::Busy => (tr("Looking for your city").into(), "This takes a few seconds", None),

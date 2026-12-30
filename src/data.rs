@@ -158,7 +158,11 @@ fn unfold(s: &str) -> String {
     o
 }
 
-pub fn dir() -> PathBuf { std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("data"))).unwrap_or_else(|| "data".into()) }
+pub fn dir() -> PathBuf {
+    #[cfg(not(test))]
+    if let Some(d) = crate::home::data() { return d; }
+    std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("data"))).unwrap_or_else(|| "data".into())
+}
 
 /// What kind of day it is.
 #[derive(Clone, Copy, PartialEq, Debug)]

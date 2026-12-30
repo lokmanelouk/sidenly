@@ -13,7 +13,7 @@ const MOST: usize = 64 << 20;
 #[derive(Clone, PartialEq, Debug)]
 pub struct New { pub version: String, path: String, sum: String }
 
-fn number(s: &str) -> Option<[u32; 3]> {
+pub fn number(s: &str) -> Option<[u32; 3]> {
     let all: Vec<u32> = s.trim_start_matches('v').split('.').map(|n| n.parse().ok()).collect::<Option<_>>()?;
     all.try_into().ok()
 }

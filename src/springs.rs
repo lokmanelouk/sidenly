@@ -99,7 +99,7 @@ impl Ui {
     /// Whether the new page shows only inside the frame.
     pub fn grows(&self) -> bool { self.turn.as_ref().is_some_and(|t| t.way == Way::Grow) }
     /// The buttons at the bottom stay as they are while a page changes. They begin here.
-    pub fn foot(&self) -> f32 { self.height - BAR + 2.0 }
+    pub fn foot(&self) -> f32 { if self.hello.is_some() { self.height } else { self.height - BAR + 2.0 } }
 
     /// Lets time pass for everything on springs. True when something moved.
     pub fn swing(&mut self, ms: f32) -> bool {

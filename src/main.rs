@@ -5,6 +5,7 @@ mod crop;
 mod data;
 mod dates;
 mod gfx;
+mod home;
 mod icons;
 mod lang;
 mod keys;
@@ -651,6 +652,8 @@ impl App {
         // a click anywhere else closes the card of a holiday
         if !matches!(a, Act::Day(_) | Act::Slip) { self.ui.fold(); }
         match a {
+            // a new task from the menu of the tray waits until the welcome is over
+            Act::Quick(_) | Act::Add(_) if self.ui.greets().is_some() => {}
             Act::Hide => return self.hide(),
             Act::Smile => self.ui.toggle_smiles(),
             Act::Emoji(i) => { self.ui.emote(i); return self.typed(); }
@@ -699,6 +702,7 @@ impl App {
             Act::AskAll => { self.ui.change(&[Key::Dialog], 200.0, |u| u.dialog = true); }
             Act::Try => return self.trial(),
             Act::Land(l) => { self.ui.land = Some(l); return self.act(Act::Page(ui::LOCATION), 0.0); }
+            Act::Hello(n) => { self.ui.hello_to(n); if n == ui::welcome::DONE_HELLO { self.save(); } }
             // only now, and only once
             Act::Locate => if self.ui.here != Here::Busy {
                 self.ui.here = Here::Busy; let to = self.hwnd.0 as isize;
@@ -761,6 +765,7 @@ impl App {
                     "glass" | "style" | "picture" | "style picture" => return self.reglass(),
                     // the clock takes more room with a picture behind it
                     "look" => { let z = self.scale; self.place(); return if self.scale != z { self.rebuild() } else { self.reglass() }; }
+                    "language" => if self.ui.hello.is_some() { self.ui.p.set("names", if lang::local() { "English" } else { "Arabic" }); self.save(); return self.act(Act::Hello(0), 0.0); },
                     "remind" => self.plan(),
                     "sound" | "start sound" | "task sound" => self.try_out(v),
                     "sound for" => self.silence(),
@@ -769,8 +774,8 @@ impl App {
                         self.plan(); self.ui.weather = None; self.ui.offline = false; self.tried = None;
                         self.ui.holidays = data::saved_holidays(self.ui.city().land);
                         self.load_online(true);
-                        // at the very first start one goes on to the panel itself
-                        if std::mem::take(&mut self.ui.first) { self.ui.search(false); return self.act(Act::Setup, 0.0); }
+                        // at the very first start one goes back to the welcome
+                        if self.ui.hello.is_some() { if self.ui.setup { return self.act(Act::Hello(1), 0.0); } return self.redraw(); }
                         return self.act(Act::Page(3), 0.0);
                     }
                     "method" => { self.plan(); return self.act(Act::Page(3), 0.0); }
@@ -788,6 +793,7 @@ impl App {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
         let (typing, big, many) = (self.ui.writing(), self.ui.big, self.ui.many());
         if self.ui.crop.is_some() { if k == VK_ESCAPE && self.drag.is_none() { self.act(Act::Part("cancel"), 0.0); } return; }
+        if let Some(n) = self.ui.greets() { match k { VK_ESCAPE => self.hide(), VK_RETURN => self.act(Act::Hello(n + 1), 0.0), _ => {} } return; }
         if self.ui.smiling && k == VK_ESCAPE { self.ui.smiling = false; return self.redraw(); }
         if self.ui.dialog { if k == VK_ESCAPE { self.act(Act::Never, 0.0); } return; }
         if let Some(n) = self.ui.quick {
@@ -824,7 +830,7 @@ impl App {
             VK_ESCAPE if self.ui.sure => return self.act(Act::Never, 0.0),
             VK_ESCAPE if big.is_some() || self.ui.outside => return self.act(Act::Small, 0.0),
             VK_ESCAPE if self.ui.fold() => {}
-            VK_ESCAPE => return if self.ui.setup { self.act(if self.ui.sub > 0 { Act::Page(self.ui.parent()) } else { Act::Setup }, 0.0) } else if self.ui.p.on("focus") { self.act(Act::Flip("focus"), 0.0) } else { self.hide() },
+            VK_ESCAPE => return if self.ui.setup { self.act(self.ui.way_back(), 0.0) } else if self.ui.p.on("focus") { self.act(Act::Flip("focus"), 0.0) } else { self.hide() },
             VK_PRIOR | VK_NEXT if self.ui.setup || big.is_some() => { let i = if self.ui.setup { 1 } else { 3 }; self.ui.scroll[i] = (self.ui.scroll[i] + if k == VK_NEXT { 300.0 } else { -300.0 }).clamp(0.0, self.ui.limit[i]); return self.redraw(); }
             VK_PRIOR => return self.act(Act::Month(-1), 0.0),
             VK_NEXT => return self.act(Act::Month(1), 0.0),
@@ -924,7 +930,11 @@ fn autostart() -> bool { unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, AUTO, RRF
 fn set_autostart(on: bool) {
     unsafe {
         if !on { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, AUTO); return; }
-        let Ok(exe) = std::env::current_exe() else { return };
+        if let Ok(exe) = std::env::current_exe() { start_with_windows(&exe); }
+    }
+}
+fn start_with_windows(exe: &std::path::Path) {
+    unsafe {
         let v: Vec<u16> = format!("\"{}\" --hidden\0", exe.display()).encode_utf16().collect();
         let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN, AUTO, REG_SZ.0, Some(v.as_ptr() as *const _), (v.len() * 2) as u32);
     }
@@ -999,6 +1009,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
     match msg {
         WM_HOTKEY => { with(|a| if a.taught.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {} else if a.open { a.hide() } else { a.show() }); }
         // From the Dock or the tray: that click already took the focus and hid an open panel, so it meant "hide".
+        home::QUIT => unsafe { PostQuitMessage(0) },
         TOGGLE => { with(|a| if a.open { a.hide() } else if a.hidden.is_none_or(|t| t.elapsed() > Duration::from_millis(700)) { a.show() }); }
         TRAY => match lp.0 as u32 & 0xFFFF {
             WM_LBUTTONUP => return wndproc(h, TOGGLE, wp, lp),
@@ -1027,7 +1038,10 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
         }); }
         HOLIDAYS => { let (land, d) = *unsafe { Box::from_raw(lp.0 as *mut (&'static str, data::Holidays)) }; with(|a| if land == a.ui.city().land { a.ui.holidays = d; a.redraw(); }); }
         FOUND => { let v = *unsafe { Box::from_raw(lp.0 as *mut Option<(String, bool)>) }; with(|a| if a.ui.here == Here::Busy {
-            a.ui.here = v.and_then(|(k, guess)| Some(Here::Found(places::known(&k)?.key, guess))).unwrap_or(Here::Failed); a.redraw();
+            a.ui.here = v.and_then(|(k, guess)| Some(Here::Found(places::known(&k)?.key, guess))).unwrap_or(Here::Failed);
+            // at the first start it is taken at once: one sees it there, and can still change it
+            if let (Some(_), Here::Found(k, _)) = (a.ui.greets(), a.ui.here) { a.ui.here = Here::Idle; a.act(Act::Set("city", k), 0.0); }
+            a.redraw();
         }); }
         PLACES => { let (n, found) = *unsafe { Box::from_raw(lp.0 as *mut (u32, Option<Vec<String>>)) }; with(|a| if n == SEARCH.load(Ordering::Relaxed) {
             a.ui.seeking = if found.is_some() { Seeking::Done } else { Seeking::Failed };
@@ -1151,6 +1165,7 @@ extern "system" fn noteproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESUL
 fn main() -> Result<()> {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        if home::settle() { return Ok(()); }
         // started by the last version, which is still closing
         let fresh = std::env::args().any(|a| a == "--updated");
         if fresh { for _ in 0..100 { if FindWindowW(CLASS, None).is_err() { break; } std::thread::sleep(Duration::from_millis(100)); } }
@@ -1167,10 +1182,12 @@ fn main() -> Result<()> {
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(noteproc), hInstance: me, lpszClassName: NOTE, ..Default::default() });
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(menuproc), hInstance: me, lpszClassName: MENU, ..Default::default() });
         let hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, CLASS, w!("Sidenly"), WS_POPUP, 0, 0, 10, 10, None, None, Some(me), None)?;
-        // the very first start asks where one lives
+        // the very first start begins with a welcome
         let first = !data::dir().join("settings.txt").exists();
         let mut ui = Ui::new(data::Prefs::load());
-        if first && !ui.p.unread { ui.first = true; ui.setup = true; ui.sub = ui::LOCATION; ui.search(true); ui.land = locate::country().and_then(|l| places::country(&l)).map(|c| c.land);
+        if first && !ui.p.unread { ui.hello = Some(0);
+            // the first city of the country Windows is set to, until one chooses
+            if let Some(c) = locate::country().and_then(|l| places::country(&l)).filter(|c| c.land != ui.city().land).and_then(|c| c.cities.first()) { ui.set("city", c.key); }
             // it speaks the language of Windows from the first moment, also in the names of the prayers
             if let Some(l) = lang::of_windows() { ui.p.set("language", l); ui.follow_settings(); if lang::local() { ui.p.set("names", "English"); } } }
         let mut app = App { taught: None, hwnd, ui, gfx: Gfx::new()?, sheet: None, scene: None, glass: None, base: None, before: None, look: None, pos: POINT::default(), scale: 1.0, room: 0, open: false, shown: Instant::now(), hidden: None,

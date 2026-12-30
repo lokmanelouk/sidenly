@@ -91,6 +91,9 @@ const HOLIDAYS: [(&str, &str, usize); 28] = [
 ];
 
 const WORDS: &[(&str, &str)] = &[
+    // the welcome of the first start
+    ("Your tasks and notes could not be copied. Please open Sidenly again.", "تعذر نسخ مهامك وملاحظاتك. افتح Sidenly مرة أخرى من فضلك."), ("Sidenly will be removed.", "سيتم حذف Sidenly."), ("Do you want to keep your tasks, notes and settings on this PC?", "هل تريد الاحتفاظ بمهامك وملاحظاتك وإعداداتك على هذا الحاسوب؟"),
+    ("Welcome to Sidenly", "مرحبا بك في Sidenly"), ("Your day and your prayers, one key away", "يومك وصلاتك بضغطة واحدة"), ("Continue", "متابعة"), ("Skip", "تخطي"), ("Start", "ابدأ"), ("For your prayer times and weather", "لأوقات الصلاة والطقس"), ("Choose your look", "اختر الشكل"), ("You can change it later in the settings", "يمكنك تغييره لاحقا من الإعدادات"), ("Remind me before each prayer", "ذكرني قبل كل صلاة"), ("{} opens Sidenly", "لفتح Sidenly: {}"),
     // the panel
     ("Settings", "الإعدادات"), ("Back", "رجوع"), ("Back to the panel", "الرجوع إلى اللوحة"), ("Keep it open", "إبقاء اللوحة مفتوحة"), ("Stays open. Click to let it hide", "تبقى مفتوحة. انقر لتختفي وحدها"), ("Hide (Esc)", "إخفاء (Esc)"),
     ("End focus mode", "إنهاء وضع التركيز"), ("Hide", "إخفاء"), ("Exit focus", "إنهاء التركيز"), ("Next prayer", "الصلاة القادمة"), ("Today", "اليوم"), ("Tomorrow", "غدا"), ("Everything is hidden. Open Settings to choose.", "كل شيء مخفي. افتح الإعدادات للاختيار."),

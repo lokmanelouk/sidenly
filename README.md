@@ -9,11 +9,10 @@ It is for Muslims who work at a PC and want prayer reminders, tasks and a calend
 ## Install
 
 1. Download `Sidenly.exe` from [Releases](../../releases/latest). It is one file of about 6 MB.
-2. Put it in a folder of its own, for example `Documents\Sidenly`, because it keeps its data beside it.
-3. Open it. Windows may say that it does not know the app, because it is new and not signed: choose **More info**, then **Run anyway**.
-4. Choose your city.
+2. Open it. Windows may say that it does not know the app, because it is new and not signed: choose **More info**, then **Run anyway**.
+3. Choose your city and your style. Sidenly puts itself in the usual place for apps and in the Start menu, so you can delete the downloaded file.
 
-To remove it, turn off **Start with Windows** in the settings, quit it from the icon near the clock, and delete the folder.
+To remove it, open Windows **Settings**, **Apps**, choose **Sidenly** and **Uninstall**. It asks whether you want to keep your tasks and notes.
 
 ## What it does
 
@@ -35,7 +34,7 @@ Night mosque, Forest, Glass and Emerald. There are thirteen background pictures 
 
 ## Your data
 
-Your settings, tasks and notes stay in a `data` folder beside the program. There is no account. The panel goes online only for the weather, the holidays, the search for your city, and once a day to see on GitHub whether there is a new version. You can turn that last one off in Settings, General. **Find my city** works only when you press it: it sends your place, rounded to about a kilometre, or only your internet address when location is off in Windows, to [BigDataCloud](https://www.bigdatacloud.com/) to get the name of the city.
+Your settings, tasks and notes stay on your PC, in `%LOCALAPPDATA%\Sidenly`. Updates do not touch them. There is no account. The panel goes online only for the weather, the holidays, the search for your city, and once a day to see on GitHub whether there is a new version. You can turn that last one off in Settings, General. **Find my city** works only when you press it: it sends your place, rounded to about a kilometre, or only your internet address when location is off in Windows, to [BigDataCloud](https://www.bigdatacloud.com/) to get the name of the city.
 
 ## Questions
 

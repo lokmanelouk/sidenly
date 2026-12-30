@@ -9,6 +9,7 @@ mod quick;
 pub use quick::Put;
 mod outside;
 pub mod settings;
+pub mod welcome;
 pub mod tray;
 
 pub const WIDTH: f32 = 384.0;
@@ -58,7 +59,9 @@ pub enum Act { /// The small table of emoji, and one of them.
     /// The page with more about the weather.
     Outside,
     /// A country whose cities are shown; finding the city one is in; the page of Windows where that is allowed.
-    Land(&'static str), Locate, Allow }
+    Land(&'static str), Locate, Allow,
+    /// The welcome of the first start: one of its three pages, the end of it, or a list that belongs to it.
+    Hello(usize) }
 
 impl Act {
     /// The same click after a new line was put at the top of a list.
@@ -251,7 +254,7 @@ pub struct Ui {
     /// Movements, whether Windows wants them, and what is under the mouse.
     pub anims: Vec<Anim>, pub motion: bool, pub over: Option<Act>, pub over_card: Option<usize>, pub cards: Vec<R>, pub tipped: bool, pub still: f32,
     /// How far each page of the settings was moved when a deeper one was opened from it.
-    left_at: [f32; 12], pub land: Option<&'static str>, pub here: Here, pub places: Vec<&'static prayer::City>, pub seeking: Seeking, pub first: bool,
+    left_at: [f32; 12], pub land: Option<&'static str>, pub here: Here, pub places: Vec<&'static prayer::City>, pub seeking: Seeking, pub hello: Option<usize>,
     /// The open text as it was last laid out, with its width.
     laid: RefCell<Option<(String, bool, usize, IDWriteTextLayout)>>,
     /// The picture behind the panel could be read. And the small ones to choose from, with what they were made for.
@@ -300,7 +303,7 @@ pub struct Ui {
 impl Ui {
     pub fn new(p: Prefs) -> Ui {
         let mut u = Ui { holidays: saved_holidays(places::known(p.get("city")).map_or("MA", |c| c.land)), p, weather: Weather::saved().filter(|w| w.age() < 43200), setup: false, tomorrow: false, asked: None, autostart: false, smiling: false, smile_at: r(0.0, 0.0, 0.0, 0.0), update: None, updating: 0, hearing: false, hotkey_ok: true, message: String::new(), month: (2026, 1), picked: 0,
-            field: vec![], caret: 0, scroll: [0.0; 4], limit: [0.0; 4], typing: None, typed: (0.0, 0.0), unfolded: false, seek: false, find: String::new(), big: None, grown: r(EDGE, 700.0, HALF, 60.0), glides: vec![], turn: None, seen: 0, month_was: (2026, 1), month_from: 1.0, sure: false, dialog: false, tab: 0, carry: None, slots: [0.0; 4], list_top: 0.0, playing: String::new(), fade: None, anims: vec![], motion: true, over: None, over_card: None, cards: vec![], tipped: false, still: 0.0, left_at: [0.0; 12], land: None, here: Here::Idle, places: vec![], seeking: Seeking::Idle, first: false, laid: RefCell::new(None), pic_ok: false, thumbs: vec![], icon: None, play: None, apart: false, near_icon: false, full: 700.0, fit: 700.0, fit_now: true, fit_cur: 700.0, fit_off: 0.0, fit_kind: String::new(), label: 0, label_on: false, label_at: None, label_up: true, slips: vec![], tight: false, gone: None, ask: None, menu: None, chosen: None, follow: false, offline: false, weeks_were: 5.0, goal: None, list_was: 0.0, sub: 0, setup_goal: None, setup_was: 0.0, tall: 0.0, mouse: (-1.0, -1.0), hits: vec![], height: 700.0, glass_height: 700.0, list: 0.0, mark: None, mark_at: [None; 2], pack: Default::default(), crop: None, quick: None, plan: Todo::default(), plan_of: None, plan_row: 0, plan_month: (2026, 1), plan_sure: false, plan_was: 0, spare: vec![], on_note: false, sift: 0, outside: false, sample: None };
+            field: vec![], caret: 0, scroll: [0.0; 4], limit: [0.0; 4], typing: None, typed: (0.0, 0.0), unfolded: false, seek: false, find: String::new(), big: None, grown: r(EDGE, 700.0, HALF, 60.0), glides: vec![], turn: None, seen: 0, month_was: (2026, 1), month_from: 1.0, sure: false, dialog: false, tab: 0, carry: None, slots: [0.0; 4], list_top: 0.0, playing: String::new(), fade: None, anims: vec![], motion: true, over: None, over_card: None, cards: vec![], tipped: false, still: 0.0, left_at: [0.0; 12], land: None, here: Here::Idle, places: vec![], seeking: Seeking::Idle, hello: None, laid: RefCell::new(None), pic_ok: false, thumbs: vec![], icon: None, play: None, apart: false, near_icon: false, full: 700.0, fit: 700.0, fit_now: true, fit_cur: 700.0, fit_off: 0.0, fit_kind: String::new(), label: 0, label_on: false, label_at: None, label_up: true, slips: vec![], tight: false, gone: None, ask: None, menu: None, chosen: None, follow: false, offline: false, weeks_were: 5.0, goal: None, list_was: 0.0, sub: 0, setup_goal: None, setup_was: 0.0, tall: 0.0, mouse: (-1.0, -1.0), hits: vec![], height: 700.0, glass_height: 700.0, list: 0.0, mark: None, mark_at: [None; 2], pack: Default::default(), crop: None, quick: None, plan: Todo::default(), plan_of: None, plan_row: 0, plan_month: (2026, 1), plan_sure: false, plan_was: 0, spare: vec![], on_note: false, sift: 0, outside: false, sample: None };
         lang::set(u.p.get("language"));
         if u.weather.as_ref().is_some_and(|w| w.city != u.city().key) { u.weather = None; }
         u.today();
@@ -490,7 +493,7 @@ impl Ui {
     fn see(&self) -> f32 { let g = self.p.get("glass"); CLEAR.iter().find(|c| c.0 == g).map_or_else(|| self.p.get("clear").parse().unwrap_or(48.0), |c| c.1).clamp(0.0, MOST_CLEAR) }
 
     /// A setting that stands for several others has its own name here.
-    pub fn is_on(&self, k: &str) -> bool { match k { "auto" => self.autostart, "top" => self.p.on("show clock") || self.p.on("show weather"), "face" => self.dial_on(), "plan time" => self.plan.time.is_some(), k => self.p.on(k) } }
+    pub fn is_on(&self, k: &str) -> bool { match k { "auto" => self.autostart, "top" => self.p.on("show clock") || self.p.on("show weather"), "face" => self.dial_on(), "plan time" => self.plan.time.is_some(), "remind me" => self.p.get("remind") != "Off", k => self.p.on(k) } }
     fn choice(&self, k: &str) -> &str {
         match k {
             "look" => if self.own_look() { "Own" } else { self.worn().map_or("Glass", |s| s.name) },
@@ -642,7 +645,6 @@ impl Ui {
     }
     /// Goes to another page of the settings: deeper ones come from the right, and going back they leave there.
     pub fn go_page(&mut self, n: usize) {
-        if !matches!(n, LOCATION | COUNTRY) { self.first = false; }
         // from the countries one comes back with one of them; else the page begins anew
         if n == LOCATION && self.sub != COUNTRY { self.land = None; self.here = Here::Idle; }
         if n == COUNTRY { self.left_at[LOCATION] = 0.0; self.scroll[1] = 0.0; }
@@ -654,7 +656,7 @@ impl Ui {
         self.sub = n;
         self.turn_page(Way::Side(if back { -1.0 } else { 1.0 }));
     }
-    pub fn home_now(&self) -> bool { !self.setup && self.big.is_none() && !self.outside }
+    pub fn home_now(&self) -> bool { self.hello.is_none() && !self.setup && self.big.is_none() && !self.outside }
 
     pub fn draw(&mut self, pen: &Pen) {
         self.wear();
@@ -663,6 +665,7 @@ impl Ui {
         self.seen = self.seen.wrapping_add(1);
         pen.stand(self.stance());
         if self.crop.is_some() { self.cropping(pen); pen.stand((1.0, 0.0, 0.0, 0.0)); return }
+        if let Some(n) = self.greets() { self.welcome(pen, n); pen.stand((1.0, 0.0, 0.0, 0.0)); return }
         if self.setup { self.settings(pen) } else if self.outside { self.weather_page(pen) } else if let Some(notes) = self.big { self.opened(pen, notes) } else {
             // while the panel grows, what has no room yet is cut off
             let cut = self.fits() && self.needs() > self.height + 0.5;
@@ -671,7 +674,7 @@ impl Ui {
             if cut { pen.unclip(); }
         }
         pen.stand((1.0, 0.0, 0.0, 0.0));
-        self.bar(pen);
+        if self.hello.is_none() { self.bar(pen); }
         self.draw_menu(pen);
         self.draw_tip(pen);
         self.draw_dialog(pen);
@@ -782,9 +785,13 @@ impl Ui {
     fn sky_behind(&self, pen: &Pen, a: R, day: i64, min: i64) {
         let z = pen.scale();
         if self.styled() {
-            if !self.p.on("look pic") || self.pic() { return; }
+            if !self.p.on("look pic") { return; }
             // the section is lower than the picture: its ground is cut, so the words stand on the sky
-            let all = r(a.x, a.y + 3.0, a.w, a.w * 0.46);
+            // beside the round clock the tower has to stand between the date and the weather: that of the night does when it is larger
+            let round = self.dial_on() && self.p.on("show clock");
+            let wide = a.w * if round && self.p.get("look") == "Night mosque" { 1.24 } else { 1.0 };
+            let high = (wide * 0.46).max(a.h + 4.0);
+            let all = r(a.x, if round { a.y + a.h - high + 12.0 } else { a.y - 4.0 }, wide, high);
             if let Some(s) = self.head_shot((all.w * z).round() as usize, (all.h * z).round() as usize) { pen.image_in(a, self.round(12.0), all, &s, true); pen.clip(a); self.lit_words(pen, a.y + 15.0); pen.unclip(); self.edged(pen, a, self.round(12.0), 0.0, 0.42); }
             return;
         }
@@ -870,7 +877,7 @@ impl Ui {
             let (sun, moon) = (with_month(d, month_name(m)), dates::hijri_text(day + self.moon_off()));
             let (first, second) = if self.moon() { (moon, with_year(&sun, year)) } else { (sun, moon) };
             // a long date would run into the tower of the picture
-            let name = if self.banner() { day_short(day) } else { day_name(day) };
+            let name = if self.styled() && self.p.on("look pic") { day_short(day) } else { day_name(day) };
             pen.text(&with_day(name, &first), r(PAD, y + 62.0, IN, 21.0), semi(15.0), letter(), Al::Left);
             if self.p.on("both dates") { pen.text(&second, r(PAD, y + 83.0, IN, 20.0), f(14.0), soft, Al::Left); }
         }
@@ -1295,6 +1302,7 @@ impl Ui {
     pub fn fits(&self) -> bool { self.p.get("height") == "Fit" }
     /// The height the open page needs.
     fn content(&mut self, pen: &Pen) -> f32 {
+        if self.hello.is_some() { return self.full; }
         if let (true, Some(h)) = (self.setup, self.setup_goal) { return h + self.head() - HEAD; }
         if self.outside { let n = self.cards.len(); let end = self.weather_cards(pen, HEAD, &R::default()); self.cards.truncate(n); return (end - GAP + BAR).max(240.0); }
         let Some(notes) = self.big else { return self.needs() };
@@ -2334,6 +2342,24 @@ mod tests {
             }
         }
     }
+    /// The first start: three pages, two lists that lead back to them, and then the panel.
+    #[test]
+    fn says_hello() {
+        let gfx = Gfx::new().unwrap(); let s = Sheet::new(1, 1).unwrap();
+        let mut u = ui(); u.hello = Some(0);
+        let look = |u: &mut Ui| { let pen = gfx.start(&s, 1.0, true).unwrap(); u.measure(&pen); u.draw(&pen); let _ = pen.finish(); u.hits.iter().map(|h| (h.act.clone(), h.at)).collect::<Vec<_>>() };
+        for h in [600.0, 640.0, 808.0, 1100.0] { u.height = h; for n in 0..3 {
+            u.hello = Some(n); let hits = look(&mut u);
+            assert!(hits.iter().any(|h| h.0 == Act::Hello(n + 1)) && hits.iter().any(|h| h.0 == Act::Hello(3)) && !hits.iter().any(|h| matches!(h.0, Act::Setup | Act::Hide)));
+            // nothing lies over something else, and nothing is outside
+            for (i, a) in hits.iter().enumerate() { assert!(a.1.y >= 0.0 && a.1.y + a.1.h <= h, "{h} {n} {:?}", a.0); for b in &hits[i + 1..] { let o = a.1.both(&b.1); assert!(o.w <= 0.0 || o.h <= 0.0, "{h} {n} {:?} {:?}", a.0, b.0); } }
+        } }
+        u.hello_to(0); u.hello_to(welcome::PICK_TONGUE); assert!(u.setup && u.sub == LANGUAGE && u.greets().is_none() && u.way_back() == Act::Hello(0));
+        assert!(!look(&mut u).iter().any(|h| matches!(h.0, Act::Pin | Act::Hide)));
+        u.hello_to(0); assert!(u.greets() == Some(0) && !u.home_now()); u.hello_to(1); u.hello_to(welcome::PICK_CITY); assert!(u.sub == LOCATION && u.seek && u.way_back() == Act::Hello(1));
+        u.go_page(COUNTRY); assert!(u.way_back() == Act::Page(LOCATION)); u.go_page(LOCATION); u.hello_to(1); assert!(!u.seek && u.greets() == Some(1));
+        u.hello_to(2); u.hello_to(3); assert!(u.home_now() && u.hello.is_none() && u.sub == 0); u.setup = true; assert!(u.way_back() == Act::Setup);
+    }
     /// Everything the program says has words in every language, and nothing leaves the panel.
     #[test]
     fn arabic() { speaks("Arabic") }
@@ -2344,6 +2370,7 @@ mod tests {
         let mut u = ui(); u.set("names", if key == "Arabic" { "Arabic" } else { "English" }); u.set("language", key); assert!(lang::LANGS[lang::now()].key == key);
         u.p.todos.clear(); u.p.notes.clear(); u.autostart = true; u.height = 900.0;
         u.weather = Some(sample_weather());
+        for h in [900.0, 600.0] { u.height = h; for n in 0..3 { u.hello = Some(n); for on in ["yes", "no"] { u.p.set("key on", on); let pen = gfx.start(&s, 1.0, true).unwrap(); u.draw(&pen); let _ = pen.finish(); for h in &u.hits { assert!(h.at.x >= 0.0 && h.at.x + h.at.w <= WIDTH, "{:?}", h.act); } } } } u.hello = None; u.height = 900.0; u.p.set("key on", "yes");
         let look = |u: &mut Ui| { let pen = gfx.start(&s, 1.0, true).unwrap(); u.measure(&pen); u.draw(&pen); for h in &u.hits { tr(h.tip); assert!(h.at.w <= 0.0 || h.at.x >= 0.0 && h.at.x + h.at.w <= WIDTH, "{h:?}", h = h.act); } let _ = pen.finish(); };
         look(&mut u); for b in [false, true] { u.big = Some(b); look(&mut u); } u.big = None;
         u.outside = true; look(&mut u); u.set("units", "Fahrenheit"); look(&mut u); u.set("units", "Celsius"); u.outside = false;
@@ -2416,12 +2443,13 @@ mod tests {
     fn pages_on_pictures() {
         let gfx = Gfx::new().unwrap();
         let z = 1.25;
-        for (name, pic, style, set, fit) in [("night", "None", "Night", false, false), ("night-round", "None", "Night", false, false), ("night-set", "None", "Night", true, false), ("night-calm", "None", "Night", false, false), ("calm1", "Blue town", "Glass", false, false), ("calm2", "Kasbah", "Glass", false, false), ("calm3", "Sea", "Glass", false, false), ("calm-round1", "Blue town", "Glass", false, false), ("calm-round2", "None", "Flat", false, false), ("calm-round3", "Isha", "Glass", false, true), ("n1", "Aurora", "Glass", false, false), ("n2", "Istanbul", "Glass", false, false), ("n3", "Blue town", "Glass", false, false), ("n4", "Kasbah", "Glass", false, false), ("n5", "Moonlight", "Glass", false, false), ("n6", "Sea", "Glass", false, false), ("fajr", "Fajr", "Glass", false, false), ("asr", "Asr", "Glass", false, true), ("isha", "Isha", "Glass", true, false), ("isha-flat", "Isha", "Flat", false, false), ("fit", "None", "Glass", false, true), ("fit-ar", "Asr", "Glass", true, true)] {
+        for (name, pic, style, set, fit) in [("top1", "Kasbah", "=Night mosque", false, false), ("top2-ar", "Sea", "=Night mosque", false, false), ("top3-round", "Istanbul", "=Night mosque", false, false), ("top4", "Blue town", "=Forest", false, false), ("top5-round", "Dome", "=Emerald", false, false), ("top6", "Sea", "=Emerald", false, false), ("top7", "Dome", "=Night mosque", false, true), ("night", "None", "Night", false, false), ("night-round", "None", "Night", false, false), ("night-set", "None", "Night", true, false), ("night-calm", "None", "Night", false, false), ("calm1", "Blue town", "Glass", false, false), ("calm2", "Kasbah", "Glass", false, false), ("calm3", "Sea", "Glass", false, false), ("calm-round1", "Blue town", "Glass", false, false), ("calm-round2", "None", "Flat", false, false), ("calm-round3", "Isha", "Glass", false, true), ("n1", "Aurora", "Glass", false, false), ("n2", "Istanbul", "Glass", false, false), ("n3", "Blue town", "Glass", false, false), ("n4", "Kasbah", "Glass", false, false), ("n5", "Moonlight", "Glass", false, false), ("n6", "Sea", "Glass", false, false), ("fajr", "Fajr", "Glass", false, false), ("asr", "Asr", "Glass", false, true), ("isha", "Isha", "Glass", true, false), ("isha-flat", "Isha", "Flat", false, false), ("fit", "None", "Glass", false, true), ("fit-ar", "Asr", "Glass", true, true)] {
             lang::set("English");
             let mut u = ui(); u.p.set("height", if fit { "Fit" } else { "Full" }); u.p.set("picture", pic); u.p.set("style", style); u.full = 808.0; u.glass_height = 808.0;
             u.weather = Some(sample_weather());
             if name.ends_with("ar") { u.set("language", "Arabic"); }
             if style == "Night" { u.p.set("style", "Glass"); u.set("look", "Night mosque"); }
+            if let Some(k) = style.strip_prefix('=') { u.p.set("style", "Glass"); u.set("look", k); u.set("style picture", pic); }
             if name.contains("calm") { u.p.set("focus", "yes"); }
             if name.contains("round") { u.p.set("face", "Round"); }
             if set { u.setup = true; if style != "Night" { u.sub = 1; u.scroll[1] = 400.0; } }
@@ -2609,6 +2637,13 @@ mod tests {
                 std::fs::write(format!("{}/page-{name}.bmp", std::env::var("SHOTS").unwrap()), o).unwrap();
             }
         };
+        // the first start: HELLO=1
+        if std::env::var("HELLO").is_ok() {
+            for (l, k) in [("en", "English"), ("ar", "Arabic"), ("fr", "French"), ("es", "Spanish"), ("tr", "Turkish"), ("ur", "Urdu"), ("ru", "Russian"), ("hi", "Hindi")] { for n in 0..3 { shot(&format!("w-{l}-{n}"), false, &|u| { u.p.set("height", "Full"); u.set("look", "Night mosque"); u.set("language", k); u.hello = Some(n); }); } }
+            for n in 0..3 { shot(&format!("tight{}", 180 + n), false, &|u| { u.set("look", "Night mosque"); u.hello = Some(n); }); }
+            for (l, s) in [("fo", "Forest"), ("gl", "Glass"), ("em", "Emerald")] { for n in 0..3 { shot(&format!("w-{l}-{n}"), false, &|u| { u.set("look", s); u.hello = Some(n); }); } }
+            return;
+        }
         // every language by itself: LANGS=1
         if std::env::var("LANGS").is_ok() {
             for l in &lang::LANGS[2..] {
@@ -2616,7 +2651,7 @@ mod tests {
                 let n = |s: &str| format!("l-{}-{s}", l.code);
                 shot(&n("home"), false, &|u| own(u)); shot(&n("round"), false, &|u| { own(u); u.set("face", "yes"); });
                 for i in [0, 1, 2, 3, 4, 5, CALENDAR, SOUND] { shot(&n(&format!("set{i}")), true, &|u| { own(u); u.setup = true; u.autostart = true; u.sub = i; }); }
-                shot(&n("first"), false, &|u| { own(u); u.first = true; u.setup = true; u.sub = LOCATION; u.land = Some(["FR", "ES", "TR", "ID", "PK", "IN", "RU", "CN"][lang::LANGS.iter().position(|x| x.code == l.code).unwrap() - 2]); });
+                shot(&n("first"), false, &|u| { own(u); u.hello = Some(1); u.setup = true; u.sub = LOCATION; u.land = Some(["FR", "ES", "TR", "ID", "PK", "IN", "RU", "CN"][lang::LANGS.iter().position(|x| x.code == l.code).unwrap() - 2]); });
                 shot(&n("task"), false, &|u| { own(u); some_plans(u); u.open_task(1); }); shot(&n("big"), false, &|u| { own(u); some_plans(u); u.big = Some(false); u.unfolded = true; });
                 shot(&n("sky"), false, &|u| { own(u); u.outside = true; }); shot(&n("none"), false, &|u| { own(u); u.p.todos.clear(); u.p.notes.clear(); });
             }
@@ -2637,7 +2672,7 @@ mod tests {
         const PARIS: &str = "Paris|FR|France|48.8534|2.3488|Île-de-France";
         let paris = |u: &mut Ui| { u.setup = true; u.sub = LOCATION; u.search(true); u.type_text("pari"); u.sought(); u.seeking = Seeking::Done; u.places = [PARIS, "Paris|US|United States|33.6609|-95.5555|Texas", "Parika|GY|Guyana|6.8333|-58.4167|Essequibo Islands-West Demerara Region"].iter().map(|k| places::known(k).unwrap()).collect(); };
         shot("place-find", false, &|u| paris(u));
-        shot("place-first", false, &|u| { u.setup = true; u.sub = LOCATION; u.first = true; u.land = Some("FR"); u.search(true); });
+        shot("place-first", false, &|u| { u.setup = true; u.sub = LOCATION; u.hello = Some(1); u.land = Some("FR"); u.search(true); });
         shot("place-guess", false, &|u| { u.setup = true; u.sub = LOCATION; u.here = Here::Found(places::country("GB").unwrap().cities[0].key, true); });
         shot("place-lands", false, &|u| { u.setup = true; u.sub = COUNTRY; u.search(true); });
         shot("place-ps", false, &|u| { u.setup = true; u.sub = LOCATION; u.land = Some("PS"); });
@@ -2679,7 +2714,7 @@ mod tests {
         shot("ar-search", false, &|u| { rtl(u); u.setup = true; u.search(true); u.type_text("صوت"); u.sought(); });
         shot("ar-tasks", false, &|u| { rtl(u); u.p.todos.insert(0, Todo::new("شراء الحليب والخبز".into(), false)); u.big = Some(false); u.start(false, None); u.type_text("مهمة"); });
         shot("ar-notes", false, &|u| { rtl(u); u.p.notes.push("فكرة: تطبيق صغير".into()); u.big = Some(true); u.start(true, None); u.type_text("سطر أول\nand English words\nسطر ثالث"); });
-        shot("ar-first", false, &|u| { rtl(u); u.setup = true; u.sub = LOCATION; u.first = true; u.land = Some("SA"); });
+        shot("ar-first", false, &|u| { rtl(u); u.setup = true; u.sub = LOCATION; u.hello = Some(1); u.land = Some("SA"); });
         shot("ar-lands", false, &|u| { rtl(u); u.setup = true; u.sub = COUNTRY; });
         shot("ar-place", false, &|u| { rtl(u); paris(u); });
         shot("ar-how", true, &|u| { rtl(u); u.set("city", PARIS); u.setup = true; u.sub = METHOD; });

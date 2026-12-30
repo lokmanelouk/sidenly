@@ -16,6 +16,11 @@ pub const ISHA: &[u8] = include_bytes!("../assets/back-isha.jpg");
 pub const SUNSET: &[u8] = include_bytes!("../assets/tall-emerald.jpg");
 const NIGHT: &[u8] = include_bytes!("../assets/tall-glass.jpg");
 
+/// The picture of the first start, the logo, and the small picture that stands for the glass.
+const HELLO: &[u8] = include_bytes!("../assets/welcome.jpg");
+const LOGO: &[u8] = include_bytes!("../assets/logo.png");
+const GLASS: &[u8] = crate::remind::SCENES[5];
+
 /// Which sky belongs to a minute of the day.
 pub fn hour(min: i64, t: [i64; 5]) -> usize {
     // the sun rises as long before noon as it sets after it
@@ -49,6 +54,7 @@ impl Pack {
         if let Some(s) = all.iter().find(|s| s.0 == key) { return Some(s.1.clone()); }
         let px = if n < 12 { picture::read_clear(ICONS[n], key.1, key.2) } else if n < 16 { picture::read(SKIES[n - 12], key.1, key.2) }
             // the ground of these always stays in the picture, and the sky is cut
+            else if n == 40 { tall((HELLO, 0.0), key.1, key.2) } else if n == 41 { picture::read_clear(LOGO, key.1, key.2) } else if n == 42 { picture::read_part(GLASS, key.1, key.2, (0.62, 1.0, 1.0)) }
             else if n >= 32 { tall(TALLS[n - 32], key.1, key.2) } else { picture::read_part(HEADS[n - 16], key.1, key.2, (0.5, 1.0, 1.0)) }.ok()?;
         let s = Rc::new(Shot { w: key.1, h: key.2, px });
         if all.len() > 15 { all.remove(0); }
@@ -68,6 +74,9 @@ impl Pack {
     pub fn icon(&self, sky: Sky, size: usize) -> Option<Rc<Shot>> { self.get(sky as usize, size, size) }
     pub fn sky(&self, k: usize, w: usize, h: usize) -> Option<Rc<Shot>> { self.get(12 + k, w, h) }
     pub fn tall(&self, k: usize, w: usize, h: usize) -> Option<Rc<Shot>> { self.get(32 + k, w, h) }
+    pub fn hello(&self, size: usize) -> Option<Rc<Shot>> { self.get(40, size, size) }
+    pub fn logo(&self, size: usize) -> Option<Rc<Shot>> { self.get(41, size, size) }
+    pub fn glass(&self, w: usize, h: usize) -> Option<Rc<Shot>> { self.get(42, w, h) }
     pub fn head(&self, k: usize, w: usize, h: usize) -> Option<Rc<Shot>> { self.get(16 + k, w, h) }
 }
 
