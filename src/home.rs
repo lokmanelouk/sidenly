@@ -1,7 +1,7 @@
 //! Where Sidenly lives. The file that was downloaded puts the program in the place Windows has for apps, and what one writes has a place of its own.
 use crate::{data::Prefs, lang, update::{number, VERSION}, AUTO, CLASS, RUN};
 use std::{fs, io, path::{Path, PathBuf}, time::Duration};
-use windows::{core::{w, Interface, Result, GUID, HSTRING, PCWSTR}, Win32::{System::{Com::*, Registry::*}, UI::{Shell::*, WindowsAndMessaging::*}}};
+use windows::{core::{w, Interface, Result, GUID, HSTRING, PCWSTR, PWSTR}, ApplicationModel::{Activation::ActivationKind, AppInstance, StartupTask, StartupTaskState}, Win32::{Storage::Packaging::Appx::GetCurrentPackageFamilyName, System::{Com::*, Registry::*}, UI::{Shell::*, WindowsAndMessaging::*}}};
 
 #[cfg(not(feature = "testing"))]
 const ENTRY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Sidenly");
@@ -26,7 +26,29 @@ fn known(id: &GUID) -> Option<PathBuf> { let b = PathBuf::from(std::env::var("SI
 fn base() -> Option<PathBuf> { known(&FOLDERID_LocalAppData) }
 /// The folder of the settings, tasks and notes.
 #[cfg_attr(test, allow(dead_code))]
-pub fn data() -> Option<PathBuf> { base().map(|b| b.join("Sidenly")) }
+pub fn data() -> Option<PathBuf> { base().map(|b| match store() { Some(name) => b.join("Packages").join(name).join("LocalState"), None => b.join("Sidenly") }) }
+
+/// The name Windows gave this app when it came from the Microsoft Store. The Store then installs, updates and removes it.
+pub fn store() -> Option<&'static str> {
+    static NAME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| unsafe {
+        let (mut name, mut len) = ([0u16; 256], 256u32);
+        if GetCurrentPackageFamilyName(&mut len, Some(PWSTR(name.as_mut_ptr()))).0 != 0 { return None; }
+        PCWSTR(name.as_ptr()).to_string().ok()
+    }).as_deref()
+}
+/// The switch Windows keeps for apps of the Store that start with it. It is asked away from the window, which must not wait for itself.
+fn task<T: Send + 'static>(f: impl FnOnce(StartupTask) -> Result<T> + Send + 'static) -> Option<T> {
+    std::thread::spawn(|| StartupTask::GetAsync(&HSTRING::from("Sidenly")).and_then(|t| t.get()).and_then(f).ok()).join().ok()?
+}
+pub fn starts() -> bool { task(|t| t.State()).is_some_and(|s| s == StartupTaskState::Enabled || s == StartupTaskState::EnabledByPolicy) }
+/// Once somebody has turned it off in Windows, only they can turn it on again: that page is opened for them.
+pub fn set_starts(on: bool) {
+    let _ = task(move |t| if on { t.RequestEnableAsync()?.get().map(|_| ()) } else { t.Disable() });
+    if on && !starts() { unsafe { ShellExecuteW(None, w!("open"), w!("ms-settings:startupapps"), None, None, SW_SHOWNORMAL); } }
+}
+/// Whether Windows opened it by itself, and not somebody.
+pub fn by_windows() -> bool { store().is_some() && AppInstance::GetActivatedEventArgs().and_then(|a| a.Kind()).is_ok_and(|k| k == ActivationKind::StartupTask) }
 fn program(base: &Path) -> PathBuf { base.join("Programs").join("Sidenly").join("Sidenly.exe") }
 fn link() -> Option<PathBuf> { known(&FOLDERID_Programs).map(|p| p.join("Sidenly.lnk")) }
 fn same(a: &Path, b: &Path) -> bool { matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b) }
@@ -118,6 +140,15 @@ fn speak(d: Option<PathBuf>) { if let Some(b) = d.and_then(|d| fs::read(d.join("
 /// Called first of all. True when this program has done its part: it was opened from another folder and the one in its place runs now, or it was taken away.
 pub fn settle() -> bool {
     let (Some(base), Ok(me)) = (base(), std::env::current_exe()) else { return false };
+    if store().is_some() {
+        // what was written in the version from GitHub comes along; that one is closed first, so nothing is missed
+        let (old, new) = (base.join("Sidenly"), data().unwrap_or_default());
+        if !new.join("settings.txt").exists() && ours(&old) {
+            let _ = close();
+            if !(0..10).any(|i| { if i > 0 { std::thread::sleep(Duration::from_millis(100)); } bring(&old, &new).is_ok() }) { speak(Some(old)); ask(lang::t("Your tasks and notes could not be copied. Please open Sidenly again."), MB_ICONWARNING); return true; }
+        }
+        return false;
+    }
     let exe = program(&base);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let here = same(&me, &exe);

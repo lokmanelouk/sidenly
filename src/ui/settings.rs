@@ -233,9 +233,11 @@ impl Ui {
                 *y = end;
                 self.shortcut(pen, y, view);
                 self.row(pen, y, view, "Clock", "clock", &[("24 hours", "24 hours"), ("12 hours", "12 hours")]);
-                self.card(pen, r(EDGE, *y, CARD, 60.0), 0.0);
+                // the Microsoft Store brings the new versions of its own apps
+                let store = crate::home::store().is_some();
+                if !store { self.card(pen, r(EDGE, *y, CARD, 60.0), 0.0);
                 *y += 6.0;
-                self.explained(pen, y, view, "Updates", "Tell me when there is a new version", "updates", Act::Flip("updates"));
+                self.explained(pen, y, view, "Updates", "Tell me when there is a new version", "updates", Act::Flip("updates")); }
                 pen.text(&format!("{} {}", tr("Version"), crate::update::VERSION), r(PAD, *y + 6.0 + GAP, IN, 20.0), f(13.0), self.soft(), Al::Mid);
                 *y += 34.0 + GAP;
             }

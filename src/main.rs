@@ -556,7 +556,7 @@ impl App {
 
     /// Looks for a new version once a day, or after an hour when GitHub did not answer. Also while the panel is hidden.
     fn look_for_news(&mut self) {
-        if !self.ui.p.on("updates") || self.ui.update.is_some() || self.look_again.is_some_and(|t| t > Instant::now()) { return; }
+        if home::store().is_some() || !self.ui.p.on("updates") || self.ui.update.is_some() || self.look_again.is_some_and(|t| t > Instant::now()) { return; }
         self.look_again = Some(Instant::now() + Duration::from_secs(3600));
         let to = self.hwnd.0 as isize;
         std::thread::spawn(move || if let Some(n) = update::check() { post(to, NEWS, n); });
@@ -926,8 +926,9 @@ fn clipboard(h: HWND) -> Option<String> {
     }
 }
 
-fn autostart() -> bool { unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, AUTO, RRF_RT_REG_SZ, None, None, None).is_ok() } }
+fn autostart() -> bool { if home::store().is_some() { return home::starts(); } unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, AUTO, RRF_RT_REG_SZ, None, None, None).is_ok() } }
 fn set_autostart(on: bool) {
+    if home::store().is_some() { return home::set_starts(on); }
     unsafe {
         if !on { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, AUTO); return; }
         if let Ok(exe) = std::env::current_exe() { start_with_windows(&exe); }
@@ -1169,7 +1170,7 @@ fn main() -> Result<()> {
         // started by the last version, which is still closing
         let fresh = std::env::args().any(|a| a == "--updated");
         if fresh { for _ in 0..100 { if FindWindowW(CLASS, None).is_err() { break; } std::thread::sleep(Duration::from_millis(100)); } }
-        update::tidy();
+        if home::store().is_none() { update::tidy(); }
         // already running: starting it again (a click on its Dock icon) shows or hides the panel
         if let Ok(h) = FindWindowW(CLASS, None) {
             let mut pid = 0;
@@ -1197,7 +1198,7 @@ fn main() -> Result<()> {
         app.bind_key();
         APP.with(|a| *a.borrow_mut() = Some(app));
         tray_icon(hwnd, true);
-        if !std::env::args().any(|a| a == "--hidden") || with(|a| a.ui.p.on("start show")) == Some(true) { with(|a| a.show()); }
+        if !std::env::args().any(|a| a == "--hidden") && !home::by_windows() || with(|a| a.ui.p.on("start show")) == Some(true) { with(|a| a.show()); }
         with(|a| a.ring());
         if fresh { with(|a| a.loaded()); }
         let mut m = MSG::default();

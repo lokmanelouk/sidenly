@@ -34,7 +34,7 @@ Night mosque, Forest, Glass and Emerald. There are thirteen background pictures 
 
 ## Your data
 
-Your settings, tasks and notes stay on your PC, in `%LOCALAPPDATA%\Sidenly`. Updates do not touch them. There is no account. The panel goes online only for the weather, the holidays, the search for your city, and once a day to see on GitHub whether there is a new version. You can turn that last one off in Settings, General. **Find my city** works only when you press it: it sends your place, rounded to about a kilometre, or only your internet address when location is off in Windows, to [BigDataCloud](https://www.bigdatacloud.com/) to get the name of the city.
+Your settings, tasks and notes stay on your PC, in `%LOCALAPPDATA%\Sidenly`. Updates do not touch them. There is no account. The panel goes online only for the weather, the holidays, the search for your city, and once a day to see on GitHub whether there is a new version. You can turn that last one off in Settings, General. **Find my city** works only when you press it: it sends your place, rounded to about a kilometre, or only your internet address when location is off in Windows, to [BigDataCloud](https://www.bigdatacloud.com/) to get the name of the city. See [Privacy](PRIVACY.md).
 
 ## Questions
 
